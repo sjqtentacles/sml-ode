@@ -1,0 +1,13 @@
+(* Test executable basis: the ode library (basis-only) plus the harness,
+   helpers, and per-method suites. *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/ode.mlb
+
+harness.sml
+support.sml
+test_euler.sml
+test_rk4.sml
+test_rk45.sml
+entry.sml
+main.sml

@@ -1,0 +1,9 @@
+(* Example/demo basis: the ode library (basis-only) plus the vendored sml-plot
+ * stack used to render the Lorenz attractor to PNG.  This build is the only
+ * place the vendored sml-plot dependency is referenced. *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/ode.mlb
+../lib/github.com/sjqtentacles/sml-plot/plot.mlb
+
+demo.sml

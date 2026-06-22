@@ -1,0 +1,7 @@
+(* MLB for the sml-ode library: basis-only, no vendored dependencies.  The core
+ * integrators rely on nothing beyond the Standard ML Basis Library.  Consumers
+ * reference this file; the example/demo build additionally pulls in the
+ * vendored sml-plot stack (see examples/sources.mlb). *)
+$(SML_LIB)/basis/basis.mlb
+ode.sig
+ode.sml
