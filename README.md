@@ -1,5 +1,7 @@
 # sml-ode
 
+[![CI](https://github.com/sjqtentacles/sml-ode/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-ode/actions/workflows/ci.yml)
+
 Numerical [ODE](https://en.wikipedia.org/wiki/Ordinary_differential_equation)
 integrators in pure Standard ML — solve initial-value problems
 `y'(t) = f(t, y)` over a `real array` state vector with three explicit methods:
