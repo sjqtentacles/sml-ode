@@ -36,7 +36,7 @@ struct
     else ()
 
   (* Spacing of the reals near 1.0. *)
-  val epsilon = 2.220446049250313E~16
+  val epsilon = 1.0 / 4503599627370496.0
 
   (* --- fixed-step driver shared by euler and rk4 --- *)
 

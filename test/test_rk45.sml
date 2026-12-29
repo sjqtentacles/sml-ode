@@ -97,6 +97,11 @@ struct
       val () = checkApproxTol 1E~12 "rk45 tiny first step reaches t1" (2.0, finalTime tiny)
       val () = checkApproxTol 1E~9 "rk45 tol far below rounding error"
                  (Math.exp (~2.0), finalComp 0 (go (decay, 0.0, 2.0, 0.1, 1E~30) ()))
+      (* Poly/ML 5.9.2 reads 2.220446049250313E~16, once the constant here, as half. *)
+      val () = Harness.check "rk45 smallest step from t = 1 is 16 * 2^-52"
+                 (case tiny of
+                      _ :: (t, _) :: _ => Real.== (t, 1.0 + 16.0 / 4503599627370496.0)
+                    | _ => false)
     in
       ()
     end
