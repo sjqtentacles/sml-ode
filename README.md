@@ -23,7 +23,7 @@ to run.*
 
 ## Status
 
-- 58 assertions, green on MLton and Poly/ML (`N passed, 0 failed`).
+- 59 assertions, green on MLton and Poly/ML (`N passed, 0 failed`).
 - Core is **basis-library only** — `src/ode.{sig,sml}` has no dependencies.
 - Deterministic across compilers: the integrators are pure real arithmetic and
   every printed real carries a decimal point, so demo output is reproducible.
