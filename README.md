@@ -23,7 +23,7 @@ to run.*
 
 ## Status
 
-- 17 assertions, green on MLton and Poly/ML (`N passed, 0 failed`).
+- 59 assertions, green on MLton and Poly/ML (`N passed, 0 failed`).
 - Core is **basis-library only** — `src/ode.{sig,sml}` has no dependencies.
 - Deterministic across compilers: the integrators are pure real arithmetic and
   every printed real carries a decimal point, so demo output is reproducible.
@@ -87,6 +87,10 @@ val orbit = Ode.rk4 { f = osc, y0 = Array.fromList [1.0, 0.0]
 type vec   = real array
 type field = real * vec -> vec          (* f(t, y) = y' *)
 
+datatype error = BadStep of real | BadTolerance of real
+               | StepUnderflow of real | NonFinite of real
+exception Error of error
+
 val euler : { f : field, y0 : vec, t0 : real, t1 : real, h : real }
             -> (real * vec) list
 val rk4   : { f : field, y0 : vec, t0 : real, t1 : real, h : real }
@@ -106,13 +110,18 @@ val rk45  : { f : field, y0 : vec, t0 : real, t1 : real, h : real, tol : real }
 - **`euler`** — forward Euler, `y_{n+1} = y_n + h·f(t_n, y_n)`. First order;
   fixed step `h`. Cheap, but error is O(h).
 - **`rk4`** — the classic four-stage Runge–Kutta. Fourth order; fixed step.
-  Samples lie on the same grid `t0, t0+h, …`; the step count is taken from the
-  rounded `(t1−t0)/h` ratio so float drift never adds or drops a grid point.
+  Samples lie on the same grid `t0, t0+h, …`; the last one is the last grid
+  point at or before `t1`, where a ratio `(t1−t0)/h` within rounding error of a
+  whole number counts as that number, so float drift never drops a grid point.
 - **`rk45`** — Dormand–Prince embedded RK4(5) (the method behind MATLAB's
   `ode45`). `h` is the initial step guess; `tol` is the per-step absolute error
   tolerance (∞-norm of the 4th/5th-order difference). The controller grows and
   shrinks the step to keep the local error under `tol` and lands exactly on
   `t1`.
+- **Errors** — `Ode.Error` is raised for a zero or NaN step (`BadStep`), a
+  tolerance that is not positive (`BadTolerance`), a state or end time that is
+  NaN or infinite (`NonFinite t`), and when `rk45` cannot meet `tol` at any
+  representable step (`StepUnderflow t`), as at a singularity of the solution.
 
 ## Build & test
 

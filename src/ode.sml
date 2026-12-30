@@ -10,6 +10,10 @@ struct
   type vec = real array
   type field = real * vec -> vec
 
+  datatype error = BadStep of real | BadTolerance of real
+                 | StepUnderflow of real | NonFinite of real
+  exception Error of error
+
   (* --- small vector helpers (all allocate a fresh result) --- *)
 
   (* y + s * a, elementwise (an axpy). *)
@@ -24,22 +28,49 @@ struct
       Array.sub (y, i)
       + h * List.foldl (fn ((c, k), acc) => acc + c * Array.sub (k, i)) 0.0 pairs)
 
+  fun allFinite v = Array.all Real.isFinite v
+
+  fun checkTimes (t0, t1) =
+    if not (Real.isFinite t0) then raise Error (NonFinite t0)
+    else if not (Real.isFinite t1) then raise Error (NonFinite t1)
+    else ()
+
+  (* Spacing of the reals near 1.0. *)
+  val epsilon = 1.0 / 4503599627370496.0
+
   (* --- fixed-step driver shared by euler and rk4 --- *)
 
-  (* `step (f, t, y, h)` advances one fixed step from (t, y).  We compute the
-     number of whole steps from the rounded ratio so accumulated float drift
-     never adds or drops a grid point, and we emit times as t0 + i*h. *)
+  (* Number of whole steps of size h that fit in [t0, t1]; 0 if h points away
+     from t1.  The ratio is rounded down, after adding a slack that covers its
+     own rounding error, so that float drift never drops a grid point. *)
+  fun stepCount (t0, t1, h) =
+    let
+      val r = (t1 - t0) / h
+      val slack = 1E~9 + 4.0 * epsilon * ((Real.abs t0 + Real.abs t1) / Real.abs h)
+    in
+      if r <= 0.0 then 0 else Real.floor (r + Real.min (slack, 0.5))
+    end
+
+  (* `step (f, t, y, h)` advances one fixed step from (t, y).  Times are
+     emitted as t0 + i*h. *)
   fun fixed step { f, y0, t0, t1, h } =
     let
-      val n0 = Real.floor ((t1 - t0) / h + 0.5)
-      val n = if n0 < 0 then 0 else n0
+      val () = checkTimes (t0, t1)
+      val () = if Real.isFinite h andalso Real.!= (h, 0.0) then ()
+               else raise Error (BadStep h)
+      val n = stepCount (t0, t1, h)
       fun loop (i, y, acc) =
         let
           val t = t0 + real i * h
           val acc = (t, y) :: acc
         in
           if i >= n then List.rev acc
-          else loop (i + 1, step (f, t, y, h), acc)
+          else
+            let val y' = step (f, t, y, h)
+            in
+              if allFinite y' then loop (i + 1, y', acc)
+              else raise Error (NonFinite t)
+            end
         end
     in
       loop (0, y0, [])
@@ -74,7 +105,8 @@ struct
 
   (* One trial step of size h from (t, y).  Returns the 5th-order solution and
      the infinity norm of its difference from the embedded 4th-order solution
-     (the local-error estimate). *)
+     (the local-error estimate), or NONE if either has a component that is not
+     finite.  (Real.max skips a NaN, so the norm alone would hide it.) *)
   fun dpStep (f, t, y, h) =
     let
       val k1 = f (t, y)
@@ -102,19 +134,28 @@ struct
         if i >= n then m
         else err (i + 1, Real.max (m, Real.abs (Array.sub (y5, i) - Array.sub (y4, i))))
     in
-      (y5, err (0, 0.0))
+      if allFinite y5 andalso allFinite y4 then SOME (y5, err (0, 0.0)) else NONE
     end
 
   fun rk45 { f, y0, t0, t1, h, tol } =
     let
+      val () = checkTimes (t0, t1)
+      val () = if h > 0.0 then () else raise Error (BadStep h)
+      val () = if tol > 0.0 then () else raise Error (BadTolerance tol)
+
       val safety = 0.9
       val minScale = 0.2
       val maxScale = 5.0
       val tiny = 1E~30
-      (* smallest step we will ever force-accept, to guarantee termination *)
-      val hFloor = (Real.abs t0 + Real.abs t1 + 1.0) * 1E~13
 
-      fun scaleFor e = safety * Math.pow (tol / Real.max (e, tiny), 0.2)
+      (* Smallest step taken from t, a few times the spacing of the reals there
+         so that t + h > t.  Only the last step, cut to end at t1, may be
+         smaller.  A step this small that is rejected cannot be retried. *)
+      fun hMin t = Real.max (16.0 * epsilon * Real.abs t, 1E~300)
+
+      (* an error of exactly 0.0 must grow the step, however small tol is *)
+      fun scaleFor e =
+        if e > 0.0 then safety * Math.pow (tol / e, 0.2) else maxScale
 
       fun loop (t, y, h, acc) =
         if t >= t1 - tiny then List.rev acc
@@ -122,22 +163,25 @@ struct
           let
             (* never step past t1 *)
             val h = if t + h > t1 then t1 - t else h
-            val (y5, e) = dpStep (f, t, y, h)
+            fun retry (scale, why) =
+              if h <= hMin t then raise Error (why t)
+              else loop (t, y, Real.max (hMin t, h * scale), acc)
           in
-            if e <= tol orelse h <= hFloor then
-              let
-                val t' = t + h
-                (* land exactly on t1 to avoid a tiny trailing step *)
-                val t' = if t' >= t1 - tiny then t1 else t'
-                val hNext = h * Real.max (minScale, Real.min (maxScale, scaleFor e))
-              in
-                loop (t', y5, hNext, (t', y5) :: acc)
-              end
-            else
-              let val hNext = h * Real.max (minScale, scaleFor e)
-              in loop (t, y, hNext, acc) end
+            case dpStep (f, t, y, h) of
+                NONE => retry (minScale, NonFinite)
+              | SOME (y5, e) =>
+                  if e <= tol then
+                    let
+                      val t' = t + h
+                      (* land exactly on t1 to avoid a tiny trailing step *)
+                      val t' = if t' >= t1 - tiny then t1 else t'
+                      val hNext = h * Real.max (minScale, Real.min (maxScale, scaleFor e))
+                    in
+                      loop (t', y5, Real.max (hMin t', hNext), (t', y5) :: acc)
+                    end
+                  else retry (Real.max (minScale, scaleFor e), StepUnderflow)
           end
     in
-      loop (t0, y0, h, [(t0, y0)])
+      loop (t0, y0, Real.max (hMin t0, h), [(t0, y0)])
     end
 end

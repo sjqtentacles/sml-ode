@@ -42,6 +42,24 @@ struct
         else go (i + 1, Real.max (m, Real.abs (Array.sub (a, i) - Array.sub (b, i))))
     in go (0, 0.0) end
 
+  (* `thunk ()` must raise Ode.Error with an error satisfying `expected`. *)
+  fun checkError name expected (thunk : unit -> (real * real array) list) =
+    Harness.check name
+      ((ignore (thunk ()); false) handle Ode.Error e => expected e | _ => false)
+
+  exception TooManyCalls
+
+  (* `f`, but raising TooManyCalls after n calls: turns an integrator that
+     never returns into a failed check. *)
+  fun limited n (f : Ode.field) : Ode.field =
+    let val calls = ref 0
+    in fn arg => ( calls := !calls + 1
+                 ; if !calls > n then raise TooManyCalls else f arg )
+    end
+
+  val inf = 1.0 / 0.0
+  val nan = inf - inf
+
   (* --- a couple of standard fields used across the suites --- *)
 
   (* y' = -y   (scalar exponential decay; analytic solution y0 * e^(-t)). *)

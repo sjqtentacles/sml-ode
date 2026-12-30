@@ -37,8 +37,23 @@ sig
      length; it must not mutate its argument. *)
   type field = real * vec -> vec
 
+  (* Raised, as `Error`, when no meaningful trajectory exists:
+       BadStep h        `h` is zero or NaN (also: infinite for `euler`/`rk4`,
+                        negative for `rk45`)
+       BadTolerance tol `tol` is not above zero
+       StepUnderflow t  `rk45` cannot meet `tol` at time t with any step it can
+                        represent: a singular solution, or a `tol` below the
+                        rounding error of the state
+       NonFinite t      the step from time t gives a NaN or an infinity (in
+                        `rk45`, however small the step), or `t` is itself a
+                        non-finite `t0` or `t1` *)
+  datatype error = BadStep of real | BadTolerance of real
+                 | StepUnderflow of real | NonFinite of real
+  exception Error of error
+
   (* Forward Euler, fixed step.  Produces samples at t0, t0+h, ..., up to the
-     last grid point at or before t1:  y_{n+1} = y_n + h * f(t_n, y_n). *)
+     last grid point at or before t1 (within rounding error):
+     y_{n+1} = y_n + h * f(t_n, y_n).  A negative `h` integrates backwards. *)
   val euler : { f : field, y0 : vec, t0 : real, t1 : real, h : real }
               -> (real * vec) list
 
